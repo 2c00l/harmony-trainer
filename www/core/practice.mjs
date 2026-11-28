@@ -1,7 +1,17 @@
+import { PREVIOUS_MIX } from './settings.mjs';
+
+export const MIX_VERSION = 2;
 export const PRACTICE_RATES = [.5,.75,.9,1];
 export function songMix(project, get) {
   const lead = project.imported ? 'vocalVolume' : 'melodyVolume';
-  return Object.fromEntries([lead,'musicVolume','takeVolume'].map(k=>[k,Number.isFinite(project.mix?.[k])?project.mix[k]:get(k)]));
+  const mix = {};
+  for (const key of [lead, 'musicVolume', 'takeVolume']) {
+    const saved = project.mix?.[key];
+    // 1.0.4 also saved untouched slider positions in each song.
+    const oldPreset = !project.mixVersion && saved === PREVIOUS_MIX[key];
+    mix[key] = Number.isFinite(saved) && !oldPreset ? saved : get(key);
+  }
+  return mix;
 }
 export function practiceSettings(value, duration) {
   const end = Math.max(.1,Number.isFinite(duration)?duration:.1), gap=Math.min(.5,end);

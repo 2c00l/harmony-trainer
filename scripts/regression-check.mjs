@@ -19,7 +19,7 @@ try {
   await page.goto('http://localhost:4190/#/');
   await page.waitForFunction(()=>window.__htSV?.live.length>10);
   const defaults=await page.evaluate(async()=>{const {settings}=await import('/core/settings.mjs');return [settings.get('vocalVolume'),settings.get('takeVolume'),settings.get('aec')];});
-  check('existing installs receive the quieter mix and media microphone mode',JSON.stringify(defaults)==='[0.35,1.25,false]',JSON.stringify(defaults));
+  check('existing installs receive maximum presets and media microphone mode',JSON.stringify(defaults)==='[1.5,2,false]',JSON.stringify(defaults));
   await page.goto('http://localhost:4190/#/settings');
   const micRace=await page.evaluate(async()=>{
     const E=await import('/audio/engine.mjs');E.stopMic();

@@ -7,6 +7,10 @@ on:
         description: Upload the signed build to App Store Connect
         type: boolean
         default: false
+      submit_for_review:
+        description: Submit this uploaded build to App Review for automatic release
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -70,6 +74,24 @@ jobs:
           mkdir -p "$HOME/.appstoreconnect/private_keys"
           printf '%s' "$ASC_KEY_CONTENT" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
           xcrun altool --upload-app --type ios --file artifacts/ios-release/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+      - name: Submit the processed build for automatic release
+        if: inputs.upload && inputs.submit_for_review
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          ASC_EXPECT_BUILD: ${{ github.run_number }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          for attempt in {1..40}; do
+            status=0
+            node scripts/store/asc-update.mjs "$version" --submit || status=$?
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
+            sleep 30
+          done
+          echo "The uploaded build is still processing."
+          exit 1
       - name: Remove temporary signing material
         if: always()
         run: |

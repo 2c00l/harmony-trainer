@@ -9,6 +9,13 @@ test('imported and recorded melodies use separate defaults and song mixes remain
   assert.deepEqual(songMix(a,get),{vocalVolume:.2,musicVolume:0,takeVolume:1.25});
   assert.deepEqual(songMix(b,get),{melodyVolume:1,musicVolume:.5,takeVolume:1.25});
 });
+test('old per-song preset snapshots follow the new defaults once and saved custom positions survive', () => {
+  const get = key => key === 'takeVolume' ? 2 : 1.5;
+  const old = { imported:true, mix:{vocalVolume:.35, musicVolume:0, takeVolume:1.25} };
+  assert.deepEqual(songMix(old, get), {vocalVolume:1.5, musicVolume:0, takeVolume:2});
+  assert.deepEqual(songMix({...old, mixVersion:2}, get), old.mix);
+  assert.equal(songMix({mix:{melodyVolume:1}}, get).melodyVolume, 1.5);
+});
 test('practice bounds always form a valid section',()=>{
   assert.deepEqual(practiceSettings({a:99,b:-2,rate:0,repeat:true},10),{a:9.5,b:10,rate:1,repeat:true});
   for(const duration of [.2,1,120]){const q=practiceSettings({},duration);assert.ok(q.a>=0&&q.b>q.a&&q.b<=duration);}

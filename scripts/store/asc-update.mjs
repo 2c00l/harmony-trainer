@@ -18,7 +18,8 @@ const app = (await asc('GET', '/v1/apps?filter[bundleId]=com.studymusictheory.pi
 
 // the build: newest VALID one uploaded for this marketing version
 const builds = (await asc('GET', `/v1/builds?filter[app]=${app.id}&filter[preReleaseVersion.version]=${VERSION}&sort=-uploadedDate&limit=5`)).data;
-const build = builds.find((b) => b.attributes.processingState === 'VALID');
+const expectedBuild = process.env.ASC_EXPECT_BUILD;
+const build = builds.find((b) => b.attributes.processingState === 'VALID' && (!expectedBuild || b.attributes.version === expectedBuild));
 console.log('builds', builds.map((b) => `${b.attributes.version}:${b.attributes.processingState}`).join(', ') || 'none');
 if (!build && (!APPLY || SUBMIT)) { console.log('NOT READY: no VALID build for', VERSION); process.exit(2); }
 

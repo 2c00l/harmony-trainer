@@ -12,7 +12,7 @@ import * as E from '../audio/engine.mjs';
 import { db, uid } from '../core/db.mjs';
 import { settings, HARMONY_OPTIONS, SCHEMA } from '../core/settings.mjs';
 import { TimelineIndex } from '../ui/timeline.mjs';
-import { songMix, practiceSettings, PRACTICE_RATES } from '../core/practice.mjs';
+import { songMix, MIX_VERSION, practiceSettings, PRACTICE_RATES } from '../core/practice.mjs';
 import { storedSampleRate } from '../audio/sample-rate.mjs';
 import { saveNow, saveWithAudio, autosave, analyseTakeAsync, packFrames, unpackFrames, harmonyTargets, harmonyLabel, newProject, dropOutliers } from '../core/project.mjs';
 import { keyName, noteLabel, snapToKey, SHARP_NAMES, MODES } from '../dsp/theory.mjs';
@@ -40,7 +40,8 @@ export async function render(id) {
     p.v = 2; autosave(p);
   }
   p.takes = p.takes || [];
-  p.mix = songMix(p,k=>settings.get(k));
+  p.mix = songMix(p, settings.get);
+  p.mixVersion = MIX_VERSION;
   const leadSetting=()=>p.imported?'vocalVolume':'melodyVolume';
   const leadLabel=()=>p.imported?'Imported vocal':'My melody';
   const mix=(key)=>p.mix[key] ?? settings.get(key);

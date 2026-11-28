@@ -1,1 +1,1 @@
-Separate volume defaults for imported vocals and your own melodies, with a mix remembered for each song. New Practice controls let you repeat a section and play at 50%, 75%, 90% or normal speed without changing the key. Record one pass of your selected section at the practice speed. Includes the recent performance, recording and Android audio fixes.
+Imported vocals, your recorded melody and backing music now start at 150% volume. Saved takes start at 200%. You can adjust each level in the Volume controls for each song.

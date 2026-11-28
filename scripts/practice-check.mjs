@@ -19,10 +19,10 @@ try{
   });
   const open=async id=>{await page.goto(`http://localhost:4190/#/project/${id}`);await page.getByRole('button',{name:'Play',exact:true}).waitFor();};
   await open(ids[0]);await page.getByRole('button',{name:'Volume',exact:true}).click();
-  check('imported singer defaults to 35%',await page.getByRole('slider',{name:'Imported vocal volume',exact:true}).inputValue()==='0.35');
+  check('imported singer defaults to 150%',await page.getByRole('slider',{name:'Imported vocal volume',exact:true}).inputValue()==='1.5');
   await change('Imported vocal volume',.15);await page.getByRole('button',{name:'Done',exact:true}).click();await page.getByRole('button',{name:'Back',exact:true}).click();
   await open(ids[1]);await page.getByRole('button',{name:'Volume',exact:true}).click();
-  check('own melody has an independent 100% default',await page.getByRole('slider',{name:'My melody volume',exact:true}).inputValue()==='1');
+  check('own melody has an independent 150% default',await page.getByRole('slider',{name:'My melody volume',exact:true}).inputValue()==='1.5');
   await change('My melody volume',.8);await page.getByRole('button',{name:'Done',exact:true}).click();await page.getByRole('button',{name:'Back',exact:true}).click();
   await open(ids[0]);await page.getByRole('button',{name:'Volume',exact:true}).click();
   check('song mix is remembered without changing the other song',await page.getByRole('slider',{name:'Imported vocal volume',exact:true}).inputValue()==='0.15');await page.getByRole('button',{name:'Done',exact:true}).click();
