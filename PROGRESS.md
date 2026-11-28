@@ -1,6 +1,14 @@
 # Harmony Trainer: progress
 
-## Current release: 1.0.4 mixes and practice (2026-11-28)
+## 1.0.6 playback volume presets (2026-11-28)
+
+- Imported vocals, recorded melodies and backing default to 150%. Saved takes default to 200%. Settings and per-song Volume controls remain adjustable. Stored values that match an old factory preset migrate to the new maximum.
+- Google Play accepted Android version code 8 for production. A fresh Play API read confirmed the signed bundle hash and both release notes. The committed edit was 09863897551052060796.
+- Apple received iOS build 9 and reports WAITING_FOR_REVIEW with automatic release after approval. GitHub Actions run 46196995896 built and submitted it.
+- All 36 unit and DSP tests, 11 browser regression checks and 8 practice checks passed. Comparing the Android and iOS packages with their respective 1.0.4 releases showed identical audio engine files. The four changed web assets implement the volume presets, their migration and the Settings version label.
+- The owner reports repeated speaker stutter on the Galaxy A13 and smooth playback on the XCover 3 and Galaxy J7 Prime. The A13 cause is still unconfirmed. Its test build is separate from this release.
+
+## Previous release: 1.0.4 mixes and practice (2026-11-28)
 
 - Imported vocal defaults to 35%, own melody 100%, backing 50%, saved take 125%. Each song saves its own Volume mix; Settings controls defaults.
 - Practice saves A/B bounds and 50/75/90/100% speed per song, preserving pitch. Playback repeats; recording captures one pass. Takes remember their speed and align for normal-speed playback/export. Existing short-take minimum still applies.
