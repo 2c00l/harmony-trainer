@@ -3,6 +3,7 @@
 import { createTracker, midiToFreq } from '../dsp/pitch.mjs';
 import { LivePitch } from './live-pitch.mjs';
 import { settings, detectRange } from '../core/settings.mjs';
+import { platform } from '../core/native.mjs';
 import { route } from './route.mjs';
 import { loopSamples } from '../core/practice.mjs';
 
@@ -11,6 +12,8 @@ let micStream = null, micSource = null, micGain = null, captureNode = null, sink
 let analysis = null, tracker = null;
 const pitchSubs = new Set();
 let recorder = null;
+let captureId = 0;
+const pendingFlushes = new WeakMap();
 let playbackPitchFn = null;
 let lastPitch = null;
 let micAec = null;
@@ -20,7 +23,9 @@ export function audioContext() { return ctx; }
 export async function ensureContext() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
-    ctx = new AC({ latencyHint: 'interactive' });
+    // The 5 ms output path on the Galaxy A13 can miss WebView render deadlines.
+    const buffered = platform() === 'android' && /\bSM-A135[A-Z0-9]*\b/i.test(navigator.userAgent);
+    ctx = new AC({ latencyHint: buffered ? 'playback' : 'interactive' });
     master = ctx.createGain();
     master.gain.value = 0.9;
     const comp = ctx.createDynamicsCompressor();
@@ -102,7 +107,7 @@ async function startMicInner({ aec: forceAec } = {}) {
   sink = ctx.createGain(); sink.gain.value = 0;
   micSource.connect(micGain).connect(captureNode).connect(sink).connect(ctx.destination);
   rebuildDetector();
-  captureNode.port.onmessage = (e) => onBlock(e.data.frame, e.data.data);
+  captureNode.port.onmessage = ({ data }) => { if (data.data) onBlock(data.frame, data.data); };
   for (const t of micStream.getAudioTracks()) t.addEventListener('ended', () => engineEvents.dispatchEvent(new Event('micended')));
   return true;
 }
@@ -126,10 +131,15 @@ route.on(() => { if (micStream && wantAec() !== micAec) startMic().catch(() => {
 export function stopMic() {
   micEpoch++;
   analysis?.close(); analysis = null;
-  if (captureNode) { captureNode.port.onmessage = null; captureNode.port.close(); try { captureNode.disconnect(); } catch { /* */ } }
+  if (captureNode) {
+    const node = captureNode, output = sink;
+    node.port.onmessage = null;
+    const close = () => { node.port.close(); node.disconnect(); output?.disconnect(); };
+    const pending = pendingFlushes.get(node);
+    if (pending) pending.then(close, close); else close();
+  }
   if (micSource) try { micSource.disconnect(); } catch { /* */ }
   if (micGain) try { micGain.disconnect(); } catch { /* */ }
-  if (sink) try { sink.disconnect(); } catch { /* */ }
   sink = null;
   if (micStream) micStream.getTracks().forEach((t) => t.stop());
   micStream = micSource = captureNode = micGain = null;
@@ -167,18 +177,44 @@ export function latestPitch() { return lastPitch; }
 export function setPlaybackPitchProvider(fn) { playbackPitchFn = fn; }
 
 // ---------- recording ----------
-export function startRecording() { recorder = { chunks: [] }; }
+export function startRecording() { recorder = { chunks: [], startFrame: Math.round(ctx.currentTime * ctx.sampleRate) }; }
 export function isRecording() { return !!recorder; }
-/** Stop and return {samples, startFrame} of everything captured. */
-export function stopRecording() {
-  captureNode?.port.postMessage('flush');
+/** Drain queued microphone packets up to the instant Stop was pressed. */
+export async function stopRecording(discard = false) {
   const r = recorder; recorder = null;
-  if (!r || !r.chunks.length) return { samples: new Float32Array(0), startFrame: 0 };
-  const start = r.chunks[0].frame;
+  if (!r || discard) return { samples: new Float32Array(0), startFrame: 0 };
+  const endFrame = Math.round(ctx.currentTime * ctx.sampleRate);
+  const node = captureNode;
+  if (node) {
+    const id = ++captureId;
+    const drained = new Promise(resolve => {
+      function done() {
+        node.port.removeEventListener('message', collect);
+        clearTimeout(timer);
+        resolve();
+      }
+      function collect({ data }) {
+        if (data.flushed === id) done();
+        else if (data.data && data.frame < endFrame) r.chunks.push(data);
+      }
+      // A suspended audio context can stop servicing the worklet until the app returns.
+      const timer = setTimeout(done, 500);
+      node.port.addEventListener('message', collect);
+      node.port.postMessage({ flush: id });
+    });
+    pendingFlushes.set(node, drained);
+    await drained;
+    if (pendingFlushes.get(node) === drained) pendingFlushes.delete(node);
+  }
+  if (!r.chunks.length) return { samples: new Float32Array(0), startFrame: 0 };
+  const start = Math.max(r.startFrame, r.chunks[0].frame);
   const last = r.chunks[r.chunks.length - 1];
-  const len = last.frame + last.data.length - start;
-  const out = new Float32Array(len);
-  for (const c of r.chunks) out.set(c.data, c.frame - start);
+  const end = Math.min(endFrame, last.frame + last.data.length);
+  const out = new Float32Array(Math.max(0, end - start));
+  for (const c of r.chunks) {
+    const lo = Math.max(start, c.frame), hi = Math.min(end, c.frame + c.data.length);
+    if (hi > lo) out.set(c.data.subarray(lo - c.frame, hi - c.frame), lo - start);
+  }
   return { samples: out, startFrame: start };
 }
 

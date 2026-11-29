@@ -80,6 +80,32 @@ try {
   await page.unroute('**/audio/shift-worker.mjs');
   const atomic=await page.evaluate(async id=>{const {db}=await import('/core/db.mjs');const before=await db.getProject(id);let rejected=false;try{await db.putProjectWithAudio({...before,name:()=>{}},[['must-rollback',new Float32Array(16)]]);}catch{rejected=true;}return {rejected,name:(await db.getProject(id)).name,leaked:!!(await db.getAudio('must-rollback'))};},id);
   check('failed recording transaction preserves the song and rolls back its audio',atomic.rejected&&atomic.name==='Regression song'&&!atomic.leaked,JSON.stringify(atomic));
+  const missingTailMs = await page.evaluate(async () => {
+    const engine = await import('/audio/engine.mjs');
+    await engine.startMic();
+    engine.startRecording();
+    await new Promise(resolve => setTimeout(resolve, 350));
+    // Keep audio running while a busy UI cannot service its worklet message queue.
+    const until = performance.now() + 180;
+    while (performance.now() < until) { /* simulate a long UI task */ }
+    const ctx = engine.audioContext(), stopAt = ctx.currentTime;
+    const final = engine.stopRecording();
+    engine.stopMic();
+    const recording = await final;
+    return 1000 * (stopAt - (recording.startFrame + recording.samples.length) / ctx.sampleRate);
+  });
+  check('stopping the microphone drains the final queued samples', Math.abs(missingTailMs) < 12, missingTailMs);
+  const levelRatio = await page.evaluate(async () => {
+    const engine = await import('/audio/engine.mjs'), {mixdown} = await import('/screens/export.mjs');
+    const sr = engine.sampleRate();
+    const buffer = engine.makeBuffer(Float32Array.from({length: sr}, (_, i) => .4 * Math.sin(2 * Math.PI * 220 * i / sr)), sr);
+    async function peak(gain) {
+      const mix = await mixdown([{get: async () => ({buffer, gain})}], 0, 1);
+      return mix.L.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+    }
+    return await peak(.5) / await peak(1);
+  });
+  check('half the export level produces half the peak', Math.abs(levelRatio - .5) < .005, levelRatio);
   check('no browser exceptions',errors.length===0,errors.join(';'));
   writeFileSync('artifacts/regression/results.json',JSON.stringify({checks,errors},null,2)+'\n');
   if(checks.some(c=>!c.pass))process.exitCode=1;

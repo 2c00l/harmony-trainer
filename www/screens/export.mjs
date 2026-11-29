@@ -11,7 +11,7 @@ import { encodePcm } from '../audio/encode.mjs';
  * src: {
  *   parts: [{id, label, on, get: () => Promise<{buffer, gain, at}>}]   what can be in the mix
  *   view: () => ({lines, targets, key})                                  what the video shows
- *   from, to: musical seconds to export
+ *   range: selected parts -> {from, to} in musical seconds
  * }
  */
 export function openExport(p, src) {
@@ -56,8 +56,10 @@ export async function mixdown(parts, from, to) {
   const rendered = await off.startRendering();
   const L = rendered.getChannelData(0), R = rendered.getChannelData(1);
   let peak = 0; for (let k = 0; k < L.length; k++) peak = Math.max(peak, Math.abs(L[k]), Math.abs(R[k]));
-  const gain = peak > 0 ? 0.89 / peak : 1; // normalise to −1 dBFS
-  if (gain < 1 || peak < 0.3) for (let k = 0; k < L.length; k++) { L[k] *= gain; R[k] *= gain; }
+  if (peak > 0.89) {
+    const gain = 0.89 / peak;
+    for (let k = 0; k < L.length; k++) { L[k] *= gain; R[k] *= gain; }
+  }
   return { L, R, sr, buffer: rendered };
 }
 
@@ -108,7 +110,8 @@ function progressSheet(title) {
 export async function exportAudio(p, src, parts, fmt) {
   const ui = progressSheet('Making your audio');
   try {
-    const { L, R, sr } = await mixdown(parts, startOf(src, parts), src.to);
+    const { from, to } = src.range(parts);
+    const { L, R, sr } = await mixdown(parts, from, to);
     if (ui.cancelled()) return;
     ui.set(0.6, 'Encoding…');
     let blob = fmt === 'm4a' ? await encodeM4a(L, R, sr, ui.cancelled) : null;
@@ -125,8 +128,8 @@ export async function exportVideo(p, src, parts) {
   const ui = progressSheet('Making your video');
   let stage;
   try {
-    const from = startOf(src, parts);
-    const mix = await mixdown(parts, from, src.to);
+    const { from, to } = src.range(parts);
+    const mix = await mixdown(parts, from, to);
     if (ui.cancelled()) return;
     const { makeStage, encodeWebCodecs, encodeRealtime } = await import('./export-video.mjs');
     stage = makeStage(p, src.view(), from);
@@ -141,7 +144,6 @@ export async function exportVideo(p, src, parts) {
   finally { stage?.destroy(); }
 }
 
-const startOf = (src, parts) => (typeof src.from === 'function' ? src.from(parts) : src.from);
 
 export const safeName = (s) => (s || 'harmony').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 40) || 'harmony';
 

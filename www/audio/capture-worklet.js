@@ -7,7 +7,11 @@ class CaptureProcessor extends AudioWorkletProcessor {
     this.buf = new Float32Array(this.size);
     this.n = 0;
     this.startFrame = 0;
-    this.port.onmessage = (e) => { if (e.data === 'flush') this.flush(); };
+    this.port.onmessage = ({ data }) => {
+      if (data?.flush == null) return;
+      this.flush();
+      this.port.postMessage({ flushed: data.flush });
+    };
   }
   flush() {
     if (!this.n) return;

@@ -46,6 +46,22 @@ try{
   await page.getByRole('button',{name:'Practice section and speed',exact:true}).click();await page.getByRole('button',{name:'Normal playback',exact:true}).click();await page.locator('.sheet').waitFor({state:'detached'});await page.getByRole('button',{name:'Play',exact:true}).click();await page.getByRole('button',{name:'Stop',exact:true}).waitFor();
   const normal=await page.evaluate(()=>({rate:window.__htSV.transport.rate,loop:window.__htSV.transport.loop,takeDuration:window.__sources.filter(s=>s.buffer).at(-1).buffer.duration}));
   check('a slowed take returns to the song timing at normal speed',normal.rate===1&&!normal.loop&&Math.abs(normal.takeDuration-take.duration)<.01,normal);
+  await page.getByRole('button',{name:'Stop',exact:true}).click();
+  await page.getByRole('button',{name:'Practice section and speed',exact:true}).click();
+  await change('Section start', 2);
+  await change('Section end', 2.5);
+  const repeat = page.getByRole('switch',{name:'Repeat section',exact:true});
+  if (!await repeat.isChecked()) await repeat.click();
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await page.getByRole('button',{name:'Sing along and record',exact:true}).click();
+  await page.getByRole('button',{name:'Stop and save the take',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Play',exact:true}).waitFor({timeout: 15000});
+  const shortTake = await page.evaluate(async () => {
+    const {db} = await import('/core/db.mjs');
+    const project = await db.getProject(location.hash.split('/').pop());
+    return {count: project.takes.length, duration: project.takes.at(-1).duration, practice: project.practice};
+  });
+  check('a completed half-second section is saved at full speed', shortTake.count === 2 && shortTake.duration > .25 && shortTake.duration < .85, shortTake);
   check('no browser errors',errors.length===0,errors);
   writeFileSync('artifacts/practice/results.json',JSON.stringify({checks,errors},null,2));
 }finally{await browser.close();}

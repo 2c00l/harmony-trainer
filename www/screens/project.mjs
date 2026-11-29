@@ -239,13 +239,13 @@ export async function render(id) {
       sv.showLive = singAlong && E.micActive();
       if (sv.hudEl) sv.hudEl.style.display = sv.showLive ? '' : 'none';
       renderDock();
-    } catch (e) { if (!cancelled()) { console.warn(e); if (taking) endTake(); busyMsg = ''; toast('Couldn’t play this song. Please try again.'); renderDock(); } }
+    } catch (e) { if (!cancelled()) { console.warn(e); if (taking) endTake(true); busyMsg = ''; toast('Couldn’t play this song. Please try again.'); renderDock(); } }
     finally { if (attempt === playAttempt) starting = false; }
   }
-  function endTake() { const r = E.stopRecording(); taking = false; unTakePitch?.(); unTakePitch = null; return r; }
+  function endTake(discard = false) { const r = E.stopRecording(discard); taking = false; unTakePitch?.(); unTakePitch = null; return r; }
   function stop() {
     playAttempt++; starting = false;
-    if (!playing) { if (taking) endTake(); return; }
+    if (!playing) { if (taking) endTake(true); return; }
     const T = playing;
     const at = T.heard();
     const rec = taking ? endTake() : null;
@@ -256,7 +256,9 @@ export async function render(id) {
     E.stopMic();
     sv.showLive = false;
     if (sv.hudEl) sv.hudEl.style.display = 'none';
-    if (rec) savePending = saveTake(rec,T,at,takeFrames).finally(() => { savePending = null; if (alive) renderDock(); });
+    if (rec) savePending = rec.then(data => saveTake(data,T,at,takeFrames))
+      .catch(() => { if (alive) toast('Couldn’t finish saving that take.'); })
+      .finally(() => { savePending = null; if (alive) renderDock(); });
     if (dock.isConnected) renderDock();
   }
 
@@ -273,7 +275,7 @@ export async function render(id) {
     E.startRecording();
     taking = true;
     await play();
-    if (!playing) { if (taking) endTake(); renderDock(); return; }
+    if (!playing) { if (taking) endTake(true); renderDock(); return; }
     const lat = E.roundTripLatency();
     unTakePitch = E.onPitch((f) => { if (playing) takeFrames.push({ t: playing.toMusical(f.t - lat), midi: f.midi }); });
     haptic('medium');
@@ -289,7 +291,9 @@ export async function render(id) {
     if (offset >= 0) s = rec.samples.subarray(offset);
     else { s = new Float32Array(rec.samples.length - offset); s.set(rec.samples, -offset); }
     s = s.slice(0, Math.max(0, Math.min(s.length, Math.round((endAt - T.from + 0.3) / T.rate * sr))));
-    if (s.length < sr) { toast('That take was too short to keep.'); return; }
+    const practice = practiceSettings(p.practice, endTime());
+    const completedShortLoop = practice.repeat && endAt >= practice.b && (practice.b - T.from) / T.rate <= 1;
+    if (!s.length || (s.length < sr && !completedShortLoop)) { toast('That take was too short to keep.'); return; }
     const t = { id: uid(), name: `Take ${p.takes.length + 1}`, audioKey: uid(), at: T.from, duration: s.length / sr * T.rate, rate:T.rate, sampleRate: sr, created: Date.now(), transpose: tr, frames: packFrames(frames.filter((f) => f.t >= T.from - 0.1)) };
     const next = { ...p, takes:[...p.takes,t],takeId:t.id,playTake:true };
     try { await saveWithAudio(next,[[t.audioKey,s]]); } catch { toast('Couldn’t save the take. Your device may be out of space.'); return; }
@@ -545,7 +549,7 @@ export async function render(id) {
       if (!alive) { E.stopMic(); return; }
       E.startRecording();
       playing = await E.play({ layers: [] });
-      if (!alive) { playing.stop(); playing = null; E.stopRecording(); return; }
+      if (!alive) { playing.stop(); playing = null; E.stopRecording(true); return; }
       recording = true;
     } finally { recStarting = false; }
     if (!recording) return;
@@ -562,14 +566,20 @@ export async function render(id) {
     const T = playing; if (!T || !recording) return;
     const lat = E.roundTripLatency();
     T.stop(); playing = null; recording = false; sv.transport = null;
-    const rec = E.stopRecording();
-    const aligned = E.alignRecording(rec, T, lat);
-    if (aligned.length < E.sampleRate() * 0.6) { toast('That was very short. Try again.'); renderDock(); return; }
+    const pending = E.stopRecording();
     finding = { cancelled: false };
     const me = finding;
     if (dock.isConnected) dock.replaceChildren(h('div', { class: 'bar', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('div', { class: 'grow' }, 'Finding your notes…'), h('button', { class: 'btn sm ghost', onclick: () => { me.cancelled = true; } }, 'Cancel')));
-    let res;
-    try { res = await analyseTakeAsync(aligned, E.sampleRate(), { signal: me }); }
+    let res, aligned;
+    try {
+      const rec = await pending;
+      if (me.cancelled || !alive) { finding = null; if (alive) renderDock(); return; }
+      aligned = E.alignRecording(rec, T, lat);
+      if (aligned.length < E.sampleRate() * 0.6) {
+        finding = null; toast('That was very short. Try again.'); renderDock(); return;
+      }
+      res = await analyseTakeAsync(aligned, E.sampleRate(), { signal: me });
+    }
     catch { finding = null; if (alive) { if (!me.cancelled) toast('Couldn’t read that recording. Try again.'); renderDock(); } return; }
     finding = null;
     if (!alive) return;
@@ -652,8 +662,15 @@ export async function render(id) {
     if (p.backingKey) parts.push({ id: 'music', label: 'Music', on: settings.get('playMusic'), get: async () => ({ buffer: await bufferFor(p.backingKey, 'backing'), gain: mix('musicVolume') }) });
     if (tk) parts.push({ id: 'take', label: `My take (${tk.name})`, on: !!p.playTake, get: async () => ({ buffer: await practiceBuffer(tk.audioKey, `take:${tk.id}`,1), gain: mix('takeVolume'), at: tk.at }) });
     if (!parts.some((x) => x.on)) parts[0].on = true;
-    const from = firstStart();
-    openExport(p, { parts, from: (chosen) => (chosen.some((x) => x.id === 'music') ? 0 : from), to: endTime() + 0.5, view: () => ({ lines: roll.s.lines, targets: roll.s.targets, key: shiftKey(p.key, tr) }) });
+    function range(chosen) {
+      const selectedTake = tk && chosen.some(part => part.id === 'take');
+      const takeStart = tk?.at || 0;
+      const from = chosen.some(part => part.id === 'music') ? 0
+        : Math.min(firstStart(), selectedTake ? takeStart : Infinity);
+      const to = Math.max(p.duration || 0, notesEnd, selectedTake ? takeStart + tk.duration : 0) + 0.5;
+      return { from, to };
+    }
+    openExport(p, { parts, range, view: () => ({ lines: roll.s.lines, targets: roll.s.targets, key: shiftKey(p.key, tr) }) });
   }
   const HELP = ['The thin line is the vocal’s real pitch. Grey bars are the melody notes found in it.', 'Coloured bars are the harmony part. Pick a different one with the Harmony button, or move it an octave to suit your voice.', 'The glowing line is you, if you sing along. Drag the notes to move through the song; tap them to play or stop.', 'Transpose − and + move the whole song (vocal and music) up or down a semitone at a time, without changing the speed.', 'The red button plays the song and records you singing over it. Your takes are kept with the song; tick My take to hear yourself.', 'The arrow next to the time folds the controls away to give the notes more room.'];
   function moreSheet() {
