@@ -1,1 +1,1 @@
-Imported vocals, your recorded melody and backing music now start at 150% volume. Saved takes start at 200%. You can adjust each level in the Volume controls for each song.
+This update improves saved-song playback and makes the timeline cursor move more smoothly. It also fixes problems saving short recordings and keeps your chosen track volumes when exporting audio.

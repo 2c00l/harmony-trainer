@@ -1,5 +1,12 @@
 # Harmony Trainer: progress
 
+## PitchSense 1.0.7 on Google Play (2026-11-29)
+
+- Saved songs select playback buffering when opened. Live tuning and new melody recording select low latency. The selection is the same on every Android model. The cursor follows the audio clock on each drawn frame.
+- Fixed short practice recordings, the end of recordings, and exported track levels.
+- Google Play accepted version code 9 for production in edit 01813969281239008057. A fresh production read at 22:34 UTC confirmed the version, both English release notes and the signed bundle SHA-256 bc0e869ef4e598254ccb42b629c21e49190535379588f227eae29c87e88f822d. The UK public listing still showed the previous release notes immediately after submission.
+- All 41 unit tests, 10 practice checks and 13 browser regression checks passed. Android playback instrumentation passed locally and in Firebase Test Lab. All 51 web assets in the signed Android bundle matched the release source.
+
 ## 1.0.6 playback volume presets (2026-11-28)
 
 - Imported vocals, recorded melodies and backing default to 150%. Saved takes default to 200%. Settings and per-song Volume controls remain adjustable. Stored values that match an old factory preset migrate to the new maximum.
