@@ -3,41 +3,56 @@
 import { createTracker, midiToFreq } from '../dsp/pitch.mjs';
 import { LivePitch } from './live-pitch.mjs';
 import { settings, detectRange } from '../core/settings.mjs';
-import { platform } from '../core/native.mjs';
-import { createOutputDisplayClock, usesA13Buffer } from './output-clock.mjs';
+import { native, platform } from '../core/native.mjs';
+import { createOutputDisplayClock } from './output-clock.mjs';
 import { route } from './route.mjs';
 import { loopSamples } from '../core/practice.mjs';
 
 let ctx = null, master = null, workletReady = null;
+let songOutput = false, nativeOutputReady = null;
 let micStream = null, micSource = null, micGain = null, captureNode = null, sink = null;
 let analysis = null, tracker = null;
 const pitchSubs = new Set();
 let recorder = null;
 let captureId = 0;
-const pendingFlushes = new WeakMap();
+const pendingFlushes = new Map();
 let playbackPitchFn = null;
 let lastPitch = null;
 let micAec = null;
 
 export function audioContext() { return ctx; }
 
+// The player and live tuner select their output on entry, before playback starts.
+export function useSongOutput(enabled) {
+  if (songOutput === enabled || recorder) return;
+  songOutput = enabled;
+  if (platform() === 'ios') nativeOutputReady = native('AudioRoute')?.setSongOutput({enabled}).catch(() => {});
+  if (!ctx) return;
+  const previous = ctx;
+  previous.onstatechange = null;
+  stopMic();
+  ctx = master = workletReady = null;
+  // Allow queued recording samples and the previous screen's stop fade to finish.
+  const fade = new Promise(resolve => setTimeout(resolve, 250));
+  Promise.allSettled([fade, ...pendingFlushes.values()]).then(() => previous.close()).catch(() => {});
+}
+
 export async function ensureContext() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
-    // The 5 ms output path on the Galaxy A13 can miss WebView render deadlines.
-    const buffered = usesA13Buffer(platform(), navigator.userAgent);
-    ctx = new AC({ latencyHint: buffered ? 'playback' : 'interactive' });
+    ctx = new AC({ latencyHint: songOutput ? 'playback' : 'interactive' });
     master = ctx.createGain();
     master.gain.value = 0.9;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -6; comp.knee.value = 6; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
     master.connect(comp).connect(ctx.destination);
     workletReady = ctx.audioWorklet.addModule(new URL('./capture-worklet.js', import.meta.url).href);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
-    ctx.onstatechange = () => { if (ctx.state === 'interrupted' || ctx.state === 'suspended') engineEvents.dispatchEvent(new Event('interrupted')); };
+    const active = ctx;
+    ctx.onstatechange = () => { if (ctx === active && (active.state === 'interrupted' || active.state === 'suspended')) engineEvents.dispatchEvent(new Event('interrupted')); };
   }
-  await resume();
-  await workletReady;
+  const active = ctx;
+  await Promise.all([resume(), workletReady, nativeOutputReady]);
+  if (active !== ctx) return ensureContext();
   return ctx;
 }
 
@@ -51,7 +66,10 @@ function unlock() {
     if (ctx.state !== 'running') ctx.resume();
   } catch { /* */ }
 }
-if (typeof document !== 'undefined') for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, unlock, { capture: true, passive: true });
+if (typeof document !== 'undefined') {
+  for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, unlock, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
+}
 
 export async function resume() {
   if (ctx && ctx.state !== 'running') { try { await ctx.resume(); } catch { /* needs gesture */ } }
@@ -185,6 +203,7 @@ export async function stopRecording(discard = false) {
   const r = recorder; recorder = null;
   if (!r || discard) return { samples: new Float32Array(0), startFrame: 0 };
   const endFrame = Math.round(ctx.currentTime * ctx.sampleRate);
+  const recordingRate = ctx.sampleRate, recordingLatency = roundTripLatency();
   const node = captureNode;
   if (node) {
     const id = ++captureId;
@@ -216,12 +235,12 @@ export async function stopRecording(discard = false) {
     const lo = Math.max(start, c.frame), hi = Math.min(end, c.frame + c.data.length);
     if (hi > lo) out.set(c.data.subarray(lo - c.frame, hi - c.frame), lo - start);
   }
-  return { samples: out, startFrame: start };
+  return { samples: out, startFrame: start, sampleRate: recordingRate, latency: recordingLatency };
 }
 
 /** Extract the part of a recording aligned to musical time: m=0 ↦ index 0. */
 export function alignRecording(rec, transport, latency) {
-  const sr = ctx.sampleRate;
+  const sr = rec.sampleRate || ctx.sampleRate;
   const mStart = transport.from;
   // musical m is captured at ctx frame (tStart + latency + (m - from)) * sr
   const frameAtFrom = Math.round((transport.tStart + latency) * sr);
@@ -360,12 +379,13 @@ export async function play({ layers = [], from = 0, rate = 1, loop = null, guide
     if (off >= 0) { if (off < buf.duration) s.start(tStart, off); } else s.start(tStart - off, 0);
     sources.push(s);
   }
-  const displayClock = usesA13Buffer(platform(), navigator.userAgent) ? createOutputDisplayClock(ctx) : null;
+  const output = ctx;
+  const displayClock = createOutputDisplayClock(output);
   const T = {
     tStart, from, rate, loop, stopped: false, layersPlaying: sources.length,
     /** musical time currently being HEARD */
-    heard() { return toMusical(ctx.currentTime - outputLatency()); },
-    displayTime: displayClock ? () => toMusical(displayClock(performance.now())) : undefined,
+    heard() { return toMusical(output.currentTime - ((output.outputLatency || 0) + (output.baseLatency || 0))); },
+    displayTime: () => toMusical(displayClock(performance.now())),
     /** musical time of a context-time (e.g. a mic frame minus latency) */
     toMusical,
     countInRemaining() { return Math.max(0, tStart - ctx.currentTime); },

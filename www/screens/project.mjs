@@ -284,9 +284,9 @@ export async function render(id) {
     } finally { takeStarting = false; }
   }
   async function saveTake(rec, T, endAt, frames) {
-    const sr = E.sampleRate();
+    const sr = rec.sampleRate || E.sampleRate();
     // index in the recording of the moment the song's start point was heard
-    const offset = Math.round((T.tStart + E.roundTripLatency()) * sr) - rec.startFrame;
+    const offset = Math.round((T.tStart + (rec.latency ?? E.roundTripLatency())) * sr) - rec.startFrame;
     let s;
     if (offset >= 0) s = rec.samples.subarray(offset);
     else { s = new Float32Array(rec.samples.length - offset); s.set(rec.samples, -offset); }
@@ -612,6 +612,7 @@ export async function render(id) {
     history.replaceState(null, '', `#/project/${p.id}`);
     E.stopMic();
     mode = 'player'; pos = firstStart();
+    E.useSongOutput(true);
     sv.showLive = false;
     if (sv.hudEl) sv.hudEl.style.display = 'none';
     refreshRoll(); renderDock();
@@ -729,6 +730,7 @@ export async function render(id) {
     clearTimeout(prepTimer); cancelShifts();
     redo = { notes: p.notes };
     mode = 'record'; pos = 0;
+    E.useSongOutput(false);
     sv.showLive = true;
     if (sv.hudEl) sv.hudEl.style.display = '';
     roll.set({ nowX: 0.72 });
@@ -739,6 +741,7 @@ export async function render(id) {
     redo = null;
     E.stopMic();
     mode = 'player'; pos = firstStart();
+    E.useSongOutput(true);
     sv.showLive = false;
     if (sv.hudEl) sv.hudEl.style.display = 'none';
     refreshRoll(); renderDock();
@@ -760,6 +763,7 @@ export async function render(id) {
   return {
     el,
     async mounted() {
+      E.useSongOutput(mode === 'player');
       if (mode === 'record') { const ok = await micGate(sv.el); if (ok && alive) await E.startMic().catch(() => {}); if (!alive) E.stopMic(); }
       else {
         E.ensureContext().catch(() => {}); prepare();

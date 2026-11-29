@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutputDisplayClock, usesA13Buffer } from '../www/audio/output-clock.mjs';
+import { createOutputDisplayClock } from '../www/audio/output-clock.mjs';
 
-test('only native Android SM-A135 family models receive the larger audio buffer', () => {
-  const agent = model => `Mozilla/5.0 (Linux; Android 14; ${model} Build/UP1A; wv)`;
-  for (const model of ['SM-A135U', 'SM-A135F', 'SM-A135M']) assert.ok(usesA13Buffer('android', agent(model)));
-  for (const model of ['SM-A136U', 'Pixel 7', 'SM-S918B', 'K']) assert.equal(usesA13Buffer('android', agent(model)), false);
-  for (const platform of ['ios', 'web']) assert.equal(usesA13Buffer(platform, agent('SM-A135U')), false);
+test('a smoothly advancing low-latency clock keeps its original visual timing', () => {
+  const context = {state:'running', currentTime:1, baseLatency:.005, outputLatency:.02,
+    getOutputTimestamp() { throw Error('Smooth clock requires no correction'); }};
+  const read = createOutputDisplayClock(context);
+  for (let i = 0; i < 100; i++) {
+    context.currentTime = 1 + i / 60;
+    assert.equal(read(1000 + i * 1000 / 60), context.currentTime - .025);
+  }
 });
 
 test('a 60 Hz cursor advances smoothly while the output updates in 21 ms blocks', () => {
@@ -43,4 +46,13 @@ test('missing and unusable hardware timestamps fall back to the audio clock', ()
     if (stamp) context.getOutputTimestamp = () => stamp;
     assert.equal(createOutputDisplayClock(context)(1000), 1.94);
   }
+});
+
+test('a coarse clock with no hardware timestamps can move between blocks and stops when output stops', () => {
+  const ctx = {currentTime:2, baseLatency:.025, state:'running', getOutputTimestamp() {throw Error('unsupported on this route');}};
+  const read = createOutputDisplayClock(ctx);
+  const start = read(1000), middle = read(1016);
+  assert.ok(middle > start && middle <= ctx.currentTime);
+  assert.equal(read(1100),2);
+  assert.equal(read(1900),2);
 });

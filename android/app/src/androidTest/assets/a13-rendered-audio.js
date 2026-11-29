@@ -1,10 +1,14 @@
 (async () => {
-  if (window.__probeLatency) {
-    const DeviceContext = window.AudioContext;
-    window.AudioContext = class extends DeviceContext {
-      constructor(options) { super({...options, latencyHint: window.__probeLatency}); }
-    };
-  }
+  const hints = new WeakMap(), DeviceContext = window.AudioContext;
+  let openings = 0;
+  window.AudioContext = class extends DeviceContext {
+    constructor(options) {
+      const hint = window.__probeLatency || options?.latencyHint;
+      super({...options, latencyHint:hint});
+      hints.set(this, hint);
+      openings++;
+    }
+  };
   const load = path => import(new URL(path, document.baseURI).href);
   const E = await load('/audio/engine.mjs');
   const { settings } = await load('/core/settings.mjs');
@@ -49,6 +53,7 @@
     start(mic) {
       settings.set('singAlong', mic);
       const ctx = E.audioContext();
+      const beforePlay = openings;
       const view = window.__htSV, render = view.roll.render;
       const frames = [];
       let slider;
@@ -84,7 +89,8 @@
           await delay(500);
           recorder.stop();
           bytes = new Uint8Array(await (await blob).arrayBuffer());
-          return {mic, latencyHint: window.__probeLatency || 'app default', sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, length: bytes.length, timestamps, frames};
+          return {mic, latencyHint:hints.get(ctx), outputsOpenedDuringPlay:openings-beforePlay, sameOutput:E.audioContext()===ctx,
+            sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, length: bytes.length, timestamps, frames};
         } finally {
           view.roll.render = render;
           if (recorder.state !== 'inactive') recorder.stop();
@@ -98,6 +104,17 @@
     mic: () => E.micActive(),
     finish: () => pending,
     chunk: offset => btoa(String.fromCharCode(...bytes.subarray(offset, offset + 24576))),
+    async outputModes() {
+      const song = E.audioContext(), saved = location.hash;
+      location.hash = '#/';
+      await until(() => E.micActive() && E.audioContext() !== song, 'live tuner microphone');
+      const tuner = E.audioContext();
+      location.hash = saved;
+      await until(() => button('Play') && E.audioContext() && E.audioContext() !== tuner, 'reopened song');
+      const reopened = await E.ensureContext();
+      return {firstSong:hints.get(song), liveMic:hints.get(tuner), reopenedSong:hints.get(reopened),
+        liveBaseMs:tuner.baseLatency*1000, songBaseMs:reopened.baseLatency*1000};
+    },
   };
   return true;
 })()

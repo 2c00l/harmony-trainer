@@ -29,11 +29,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 /// (not the earpiece) and high-quality Bluetooth (A2DP) output
 /// (voice processing is enabled by WebKit only when echo cancellation is requested).
 enum AudioSessionConfig {
+    private static var preferredBuffer: TimeInterval = 0.005
+
+    static func setSongOutput(_ enabled: Bool) throws {
+        let session = AVAudioSession.sharedInstance()
+        let duration = enabled ? max(1024.0 / 48000.0, session.ioBufferDuration) : 0.005
+        try session.setPreferredIOBufferDuration(duration)
+        preferredBuffer = duration
+    }
+
     static func apply() {
         let s = AVAudioSession.sharedInstance()
         do {
             try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
-            try s.setPreferredIOBufferDuration(0.005)
+            try s.setPreferredIOBufferDuration(preferredBuffer)
             try s.setActive(true, options: [])
         } catch {
             NSLog("Pitchline: audio session setup failed: \(error)")
@@ -64,7 +73,8 @@ public class AudioRoutePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "AudioRoutePlugin"
     public let jsName = "AudioRoute"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "getRoute", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "getRoute", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setSongOutput", returnType: CAPPluginReturnPromise)
     ]
 
     override public func load() {
@@ -102,11 +112,21 @@ public class AudioRoutePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func interrupted(_ n: Notification) {
         guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-        if type == .ended { AudioSessionConfig.apply() }
-        DispatchQueue.main.async { self.notifyListeners("interruption", data: ["began": type == .began]) }
+        DispatchQueue.main.async {
+            if type == .ended { AudioSessionConfig.apply() }
+            self.notifyListeners("interruption", data: ["began": type == .began])
+        }
     }
 
-    @objc func mediaReset(_ n: Notification) { AudioSessionConfig.apply() }
+    @objc func mediaReset(_ n: Notification) { DispatchQueue.main.async { AudioSessionConfig.apply() } }
+
+    @objc func setSongOutput(_ call: CAPPluginCall) {
+        guard let enabled = call.getBool("enabled") else { call.reject("Missing output mode"); return }
+        DispatchQueue.main.async {
+            do { try AudioSessionConfig.setSongOutput(enabled); call.resolve() }
+            catch { call.reject("Could not select audio output mode", nil, error) }
+        }
+    }
 
     @objc func getRoute(_ call: CAPPluginCall) {
         call.resolve(current())

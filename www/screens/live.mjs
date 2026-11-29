@@ -68,6 +68,7 @@ export async function render() {
   return {
     el,
     async mounted() {
+      E.useSongOutput(false);
       const ok = await micGate(sv.el);
       if (!ok || !alive) { if (!alive) E.stopMic(); return; }
       try { await E.startMic(); } catch { toast('Microphone unavailable'); }

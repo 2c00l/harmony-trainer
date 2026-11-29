@@ -99,6 +99,11 @@ public class RenderedAudioTest {
                 write(folder, tag + "-aaudio.txt", shell("dumpsys media.aaudio"));
                 JSONObject result = run("renderProbe.finish()").getJSONObject("value");
                 write(folder, tag + "-timing.json", result.toString());
+                if (hint.equals("default")) {
+                    assertEquals("The first play uses song buffering", "playback", result.getString("latencyHint"));
+                    assertEquals("No output changes during playback", 0, result.getInt("outputsOpenedDuringPlay"));
+                    assertTrue(result.getBoolean("sameOutput"));
+                }
                 write(folder, tag + "-gfx-after.txt", shell(graphics));
                 try (FileOutputStream out = new FileOutputStream(new File(folder, tag + ".webm"))) {
                     for (int offset = 0; offset < result.getInt("length"); offset += 24576) {
@@ -106,6 +111,12 @@ public class RenderedAudioTest {
                         out.write(Base64.decode(encoded, Base64.DEFAULT));
                     }
                 }
+            }
+            if (hint.equals("default")) {
+                JSONObject modes = run("renderProbe.outputModes()").getJSONObject("value");
+                write(folder, "song-output-modes.json", modes.toString());
+                assertEquals("interactive", modes.getString("liveMic"));
+                assertEquals("playback", modes.getString("reopenedSong"));
             }
         }
     }

@@ -8,6 +8,7 @@ import { route } from '../audio/route.mjs';
 import { settings } from '../core/settings.mjs';
 
 export async function render() {
+  E.useSongOutput(false);
   const root = h('div', { class: 'onb', role: 'dialog', 'aria-label': 'Welcome' });
   const el = h('div', {}, root);
   let step = 0, art = null;
