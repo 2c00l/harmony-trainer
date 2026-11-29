@@ -122,12 +122,14 @@ export class SingView {
     const elapsed = stamp - this.lastRender;
     if (elapsed < interval - .5) return;
     this.lastRender = stamp;
-    this.beforeRender?.();
+    const transport = this.transport;
+    const position = transport ? (transport.displayTime?.() ?? transport.heard()) : null;
+    this.beforeRender?.(position);
     if (isSheetOpen()) return;
     if (this.latestFrame && stamp - this.lastReadout >= 80) {
       this.updateReadout(this.latestFrame); this.lastReadout = stamp;
     }
-    const now = this.musicalNow();
+    const now = position != null && this.transport === transport ? position : this.musicalNow();
     const showLive = this.showLive !== false;
     this.roll.set({ now, liveNote: showLive ? this.curNote : null, live: showLive ? { frames: this.live, tNow: now, accuracy: this.accuracy, color: this.liveColor || null } : null });
     const start = performance.now();

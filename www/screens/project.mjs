@@ -354,10 +354,10 @@ export async function render(id) {
   }
 
   // follow the part being played, zoomed in to just the notes around the playhead
-  function frame() {
+  function frame(displayPosition) {
     if (!alive) return;
     if (mode === 'player') {
-      const now = playing ? playing.heard() : pos;
+      const now = playing ? (displayPosition ?? playing.heard()) : pos;
       if (!playing) sv.freeze = pos;
       const ms = [];
       for (const n of melodyIndex.between(now - 1.5, now + 4)) ms.push(n.midi + tr);
@@ -367,25 +367,29 @@ export async function render(id) {
         roll.set({ followTarget: (lo + hi) / 2, semisGoal: Math.max(9, Math.min(16, hi - lo + 5)) });
       } else roll.set({ followTarget: null });
       if (playing) {
-        pos = now;
+        pos = playing.displayTime ? playing.heard() : now;
         const practice=practiceSettings(p.practice,endTime());
         const pastEnd = taking && !practice.repeat && settings.get('recordPastEnd');
         const limit=taking&&practice.repeat?practice.b:endTime()+(pastEnd?MAX_REC:.4);
-        if (!playing.loop && now > limit) { stop(); pos = firstStart(); renderDock(); }
-        updatePosUi();
+        if (!playing.loop && pos > limit) { stop(); pos = firstStart(); renderDock(); return; }
+        updatePosUi(now);
       }
     }
   }
 
   // ---------- dock ----------
   let posSlider = null, timeEl = null, lastUi = 0, scrubbing = false;
-  function updatePosUi() {
+  function updatePosUi(at = pos) {
+    if (!timeEl || scrubbing) return;
+    if (posSlider) {
+      posSlider.value = String(at);
+      fillPos(at);
+    }
     const t = performance.now();
-    if (t - lastUi < 120 || !timeEl || scrubbing) return;
+    if (t - lastUi < 120) return;
     lastUi = t;
-    if (posSlider && !posSlider.matches(':active')) posSlider.value = String(pos);
-    fillPos();
-    timeEl.textContent = `${fmtTime(pos)} / ${fmtTime(endTime())}`;
+    const label = `${fmtTime(at)} / ${fmtTime(endTime())}`;
+    if (timeEl.textContent !== label) timeEl.textContent = label;
   }
   function fillPos(at = pos) { if (posSlider) posSlider.style.setProperty('--p', `${(100 * at) / Math.max(1, endTime())}%`); }
   function tick(label, id, extra) {
@@ -409,14 +413,21 @@ export async function render(id) {
       // stop, the timeline (drag to jump; not while recording a take) and the time
       let slider = null;
       if (!taking) {
-        slider = posSlider = h('input', { type: 'range', min: '0', max: String(Math.max(1, endTime())), step: '0.1', 'aria-label': 'Position in the song', class: 'pos grow' });
+        slider = posSlider = h('input', { type: 'range', min: '0', max: String(Math.max(1, endTime())), step: '0.001', 'aria-label': 'Position in the song', class: 'pos grow' });
         slider.value = String(pos);
         fillPos();
         const at = () => Number(slider.value);
-        slider.addEventListener('pointerdown', () => { scrubbing = true; });
+        const beginScrub = () => { scrubbing = true; slider.step = '0.1'; };
+        const finishScrub = () => { scrubbing = false; slider.step = '0.001'; };
+        slider.addEventListener('pointerdown', beginScrub);
+        slider.addEventListener('keydown', event => {
+          if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key)) beginScrub();
+        });
         slider.addEventListener('input', () => { scrubbing = true; fillPos(at()); timeEl.textContent = `${fmtTime(at())} / ${fmtTime(endTime())}`; });
         slider.addEventListener('change', () => { scrubbing = false; seek(at()); });
-        slider.addEventListener('pointercancel', () => { scrubbing = false; });
+        for (const event of ['pointerup','pointercancel','lostpointercapture','keyup','blur']) {
+          slider.addEventListener(event, finishScrub);
+        }
       }
       dock.append(h('div', { class: 'bar' },
         h('button', { class: 'recbtn play', style: { width: '48px', height: '48px', flex: 'none' }, 'aria-label': taking ? 'Stop and save the take' : 'Stop', html: icon('stop'), onclick: stop }),

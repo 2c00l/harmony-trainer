@@ -49,6 +49,17 @@
     start(mic) {
       settings.set('singAlong', mic);
       const ctx = E.audioContext();
+      const view = window.__htSV, render = view.roll.render;
+      const frames = [];
+      let slider;
+      view.roll.render = function (...args) {
+        const result = render.apply(this, args);
+        if (view.transport && this.s.now >= .5 && this.s.now < 29.5) {
+          if (!slider?.isConnected) slider = document.querySelector('input.pos');
+          frames.push([performance.now(), this.s.now, slider?.valueAsNumber ?? null, ctx.currentTime]);
+        }
+        return result;
+      };
       const tap = ctx.createMediaStreamDestination();
       output.connect(tap);
       const recorder = new MediaRecorder(tap.stream, {mimeType: 'audio/webm;codecs=opus'});
@@ -73,8 +84,9 @@
           await delay(500);
           recorder.stop();
           bytes = new Uint8Array(await (await blob).arrayBuffer());
-          return {mic, latencyHint: window.__probeLatency || 'app default', sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, length: bytes.length, timestamps};
+          return {mic, latencyHint: window.__probeLatency || 'app default', sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, length: bytes.length, timestamps, frames};
         } finally {
+          view.roll.render = render;
           if (recorder.state !== 'inactive') recorder.stop();
           output.disconnect(tap);
           tap.stream.getTracks().forEach(track => track.stop());

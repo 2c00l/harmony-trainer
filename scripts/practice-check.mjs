@@ -32,7 +32,20 @@ try{
   mkdirSync('artifacts/practice',{recursive:true});await page.screenshot({path:'artifacts/practice/controls-360.png'});
   await page.locator('.sheet').getByRole('button',{name:'Play',exact:true}).click();
   await page.getByRole('button',{name:'Stop',exact:true}).waitFor();
-  await page.waitForTimeout(4100);
+  const progress = await page.locator('input.pos').evaluate(async slider => {
+    // Touching the thumb without changing its value delivers no change event.
+    slider.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+    slider.dispatchEvent(new PointerEvent('pointerup', {bubbles: true}));
+    const positions = new Set();
+    const deadline = performance.now() + 800;
+    while (performance.now() < deadline) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      positions.add(slider.value);
+    }
+    return positions.size;
+  });
+  check('the playback cursor keeps moving after tapping without seeking', progress > 8, progress);
+  await page.waitForTimeout(3300);
   const loop=await page.evaluate(async()=>{const E=await import('/audio/engine.mjs'),{createDetector}=await import('/dsp/pitch.mjs'),T=window.__htSV.transport,s=window.__sources.filter(s=>s.loop).at(-1),a=s.buffer.getChannelData(0);return {rate:T.rate,heard:T.heard(),loop:s.loop,duration:s.buffer.duration,frequency:createDetector({sampleRate:s.buffer.sampleRate}).detect(a.subarray(5000,7048)).hz};});
   check('section repeats at 75% speed with unchanged pitch',loop.loop&&loop.rate===.75&&loop.heard>=2&&loop.heard<4&&Math.abs(loop.duration-2/.75)<.001&&Math.abs(loop.frequency-220)<1,loop);
   await page.getByRole('button',{name:'Stop',exact:true}).click();await page.reload();await page.getByRole('button',{name:'Practice section and speed',exact:true}).click();

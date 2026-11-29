@@ -89,6 +89,8 @@ public class RenderedAudioTest {
             for (boolean mic : new boolean[] {false, true}) {
                 String name = mic ? "mic-on" : "mic-off";
                 String tag = "a13-" + hint + "-" + name;
+                String graphics = "dumpsys gfxinfo " + instrumentation.getTargetContext().getPackageName() + " framestats";
+                write(folder, tag + "-gfx-before.txt", shell(graphics));
                 run("renderProbe.start(" + mic + ")");
                 for (int i = 0; i < 200 && !evaluate("renderProbe.ready()").equals("true"); i++) SystemClock.sleep(80);
                 assertEquals("Playback", "true", evaluate("renderProbe.ready()"));
@@ -97,6 +99,7 @@ public class RenderedAudioTest {
                 write(folder, tag + "-aaudio.txt", shell("dumpsys media.aaudio"));
                 JSONObject result = run("renderProbe.finish()").getJSONObject("value");
                 write(folder, tag + "-timing.json", result.toString());
+                write(folder, tag + "-gfx-after.txt", shell(graphics));
                 try (FileOutputStream out = new FileOutputStream(new File(folder, tag + ".webm"))) {
                     for (int offset = 0; offset < result.getInt("length"); offset += 24576) {
                         String encoded = (String) new JSONTokener(evaluate("renderProbe.chunk(" + offset + ")")).nextValue();

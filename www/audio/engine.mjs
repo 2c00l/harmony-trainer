@@ -4,6 +4,7 @@ import { createTracker, midiToFreq } from '../dsp/pitch.mjs';
 import { LivePitch } from './live-pitch.mjs';
 import { settings, detectRange } from '../core/settings.mjs';
 import { platform } from '../core/native.mjs';
+import { createOutputDisplayClock, usesA13Buffer } from './output-clock.mjs';
 import { route } from './route.mjs';
 import { loopSamples } from '../core/practice.mjs';
 
@@ -24,7 +25,7 @@ export async function ensureContext() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     // The 5 ms output path on the Galaxy A13 can miss WebView render deadlines.
-    const buffered = platform() === 'android' && /\bSM-A135[A-Z0-9]*\b/i.test(navigator.userAgent);
+    const buffered = usesA13Buffer(platform(), navigator.userAgent);
     ctx = new AC({ latencyHint: buffered ? 'playback' : 'interactive' });
     master = ctx.createGain();
     master.gain.value = 0.9;
@@ -359,10 +360,12 @@ export async function play({ layers = [], from = 0, rate = 1, loop = null, guide
     if (off >= 0) { if (off < buf.duration) s.start(tStart, off); } else s.start(tStart - off, 0);
     sources.push(s);
   }
+  const displayClock = usesA13Buffer(platform(), navigator.userAgent) ? createOutputDisplayClock(ctx) : null;
   const T = {
     tStart, from, rate, loop, stopped: false, layersPlaying: sources.length,
     /** musical time currently being HEARD */
     heard() { return toMusical(ctx.currentTime - outputLatency()); },
+    displayTime: displayClock ? () => toMusical(displayClock(performance.now())) : undefined,
     /** musical time of a context-time (e.g. a mic frame minus latency) */
     toMusical,
     countInRemaining() { return Math.max(0, tStart - ctx.currentTime); },
