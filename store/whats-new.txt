@@ -1,1 +1,1 @@
-Speaker echo cancellation is now on by default. When you sing along through the phone speaker, it helps the live pitch line follow your voice. You can change this in Settings under Microphone.
+Speaker echo cancellation is now on by default to help the live pitch line follow your voice when you sing along. The bottom bar also stays in place when you tap Transpose, so you can change key several times in a row.

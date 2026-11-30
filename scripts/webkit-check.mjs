@@ -1,8 +1,9 @@
 // WebKit compatibility with a deterministic singing tone; not a physical-iPhone test.
 import { webkit } from 'playwright';
+import { checkTransposeBar } from './check-transpose-bar.mjs';
 import { mkdirSync,writeFileSync } from 'node:fs';
 const browser=await webkit.launch();
-const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:3});
+const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:3,hasTouch:true});
 await context.addInitScript(()=>{
   localStorage.setItem('ht.settings.v1',JSON.stringify({onboarded:true,micOk:true}));
 });
@@ -51,6 +52,7 @@ try {
   await page.waitForTimeout(2400);
   await page.getByRole('button',{name:'Stop recording',exact:true}).click();
   await page.getByRole('button',{name:'Play',exact:true}).waitFor({timeout:30000});
+  check('transpose taps keep the controls and playhead in place',true,await checkTransposeBar(page));
   await page.getByRole('button',{name:'Play',exact:true}).click();
   await page.getByRole('button',{name:'Stop',exact:true}).waitFor();
   await page.getByRole('button',{name:'Volume',exact:true}).click();
