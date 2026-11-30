@@ -50,7 +50,7 @@ export const SCHEMA = [
   ] },
   { group: 'Microphone', icon: 'mic', items: [
     { id: 'audioMode', label: 'Listening mode', type: 'choice', def: 'auto', options: [['auto', 'Automatic'], ['headphones', 'Headphones'], ['speaker', 'Speaker']], help: 'Automatic detects headphones. Speaker mode filters uncertain pitches that match the original vocal.' },
-    { id: 'aec', label: 'Echo cancellation on speaker', type: 'bool', def: false, help: 'Leave off for natural singing and normal media volume on Android. On reduces speaker bleed, but some Android phones switch to call volume. Headphones keep the song out of your recording.' },
+    { id: 'aec', label: 'Echo cancellation on speaker', type: 'bool', def: true, help: 'Reduces the sound of the song in the microphone so the live pitch line can follow your voice. Some Android phones use call volume while this is on.' },
     { id: 'playbackReject', label: 'Ignore playback bleed', type: 'bool', def: true, help: 'On speaker, ignores uncertain pitches that match the vocal being played.' },
     { id: 'inputGain', label: 'Input gain', type: 'range', def: 1, min: 0.25, max: 4, step: 0.05, fmt: (v) => `${v.toFixed(2)}×`, help: 'Boosts or reduces the microphone level.' },
     { id: 'noiseGate', label: 'Noise gate', type: 'range', def: 0.006, min: 0.001, max: 0.05, step: 0.001, fmt: (v) => `${Math.round(20 * Math.log10(v))} dB`, help: 'Sounds quieter than this are ignored. Raise it in noisy rooms.' },
@@ -66,7 +66,7 @@ export const SCHEMA = [
 export const DEFAULTS = Object.fromEntries(SCHEMA.flatMap((g) => g.items.filter((i) => i.type !== 'action').map((i) => [i.id, i.def])));
 
 export const PREVIOUS_MIX = { vocalVolume: .35, melodyVolume: 1, musicVolume: .5, takeVolume: 1.25 };
-const VERSION = 5;
+const VERSION = 6;
 let current = load();
 const subs = new Set();
 
@@ -77,8 +77,9 @@ function load() {
   const s = { ...DEFAULTS, ...saved, _v: VERSION };
   if (version < 2 && saved.zoom === 14) s.zoom = DEFAULTS.zoom;
   if (version < 2 && saved.scrollSpeed === 1) s.scrollSpeed = DEFAULTS.scrollSpeed;
-  if (version < 3 && saved.aec === true) s.aec = DEFAULTS.aec;
-  if (version < VERSION) {
+  // Versions 3–5 saved the factory "off" value even when the switch was never touched.
+  if (version >= 3 && version < 6 && saved.aec === false) s.aec = DEFAULTS.aec;
+  if (version < 5) {
     const old = version < 3 ? { vocalVolume: .9, musicVolume: .7, takeVolume: 1 } : PREVIOUS_MIX;
     for (const [key, level] of Object.entries(old)) {
       if (saved[key] === level) s[key] = DEFAULTS[key];

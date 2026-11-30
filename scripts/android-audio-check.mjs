@@ -39,13 +39,14 @@ try {
     const volumeEvents=after.split('\n').filter(l=>!previousEvents.has(l)&&/adjust.*(MUSIC|VOICE_CALL)|set.*(MUSIC|VOICE_CALL)/i.test(l));
     const capture=await ev('return {constraints:window.__captureConstraints,settings:window.__captureSettings,pitchFrames:window.__pitchFrames}');
     const report={aec,mode,volumeEvents,capture};
-    if(!aec&&(!volumeEvents.some(l=>l.includes('STREAM_MUSIC'))||volumeEvents.some(l=>l.includes('STREAM_VOICE_CALL'))||!mode.some(l=>l.includes('MODE_NORMAL'))||capture.constraints.audio.echoCancellation!==false||capture.pitchFrames<10))throw new Error('Android media/audio regression: '+JSON.stringify(report));
+    if(capture.constraints.audio.echoCancellation!==aec||capture.pitchFrames<10)throw new Error('Android microphone regression: '+JSON.stringify(report));
+    if(!aec&&(!volumeEvents.some(l=>l.includes('STREAM_MUSIC'))||volumeEvents.some(l=>l.includes('STREAM_VOICE_CALL'))||!mode.some(l=>l.includes('MODE_NORMAL'))))throw new Error('Android media/audio regression: '+JSON.stringify(report));
     reports.push(report);console.log(JSON.stringify(report,null,2));
     mkdirSync('artifacts/android',{recursive:true});
     writeFileSync(`artifacts/android/audio-${process.env.LABEL || 'current'}-aec-${aec}.txt`,after);
     sh('shell','input','keyevent','25');
   }
-  await ev("window.__volumeTone?.stop(); (await import('./audio/engine.mjs')).stopMic();(await import('./core/settings.mjs')).settings.set('aec',false);");
+  await ev(`window.__volumeTone?.stop(); (await import('./audio/engine.mjs')).stopMic();(await import('./core/settings.mjs')).settings.set('aec',${defaults.aec});`);
   writeFileSync(`artifacts/android/audio-${process.env.LABEL || 'current'}.json`,JSON.stringify({defaults,reports,errors},null,2)+'\n');
   if(errors.length)throw new Error(errors.join(';'));
 } finally {ws.close();}
