@@ -1,5 +1,13 @@
 # Harmony Trainer: progress
 
+## PitchSense 1.0.8 on iOS and Android (2026-11-30)
+
+- Speaker echo cancellation starts on for new installs and upgrades from the previous off-by-default releases. The automatic route bypasses it for headphones. Switching it off in 1.0.8 persists across launches.
+- Transpose updates its buttons in place. Repeated taps on either arrow and the original-key button keep the bottom bar and song position steady.
+- Google Play accepted Android version code 10 on the production track. A fresh read confirmed both English release notes and the signed bundle hash. The Android release source is `55d9cd1`.
+- Apple accepted iOS build 10 and reports `WAITING_FOR_REVIEW`, with automatic release after approval. The iOS release source is `e6324c4`. Each platform update is based on its previous store build.
+- The Android emulator confirmed the upgraded microphone setting, speaker and headphone capture constraints, and repeated taps on the scrolled controls. macOS WebKit passed the microphone, transpose, recording and playback checks. The signed packages matched their release sources. iOS build run 46497225448 and WebKit run 46497230242 succeeded.
+
 ## PitchSense 1.0.7 on Google Play (2026-11-29)
 
 - Saved songs select playback buffering when opened. Live tuning and new melody recording select low latency. The selection is the same on every Android model. The cursor follows the audio clock on each drawn frame.
