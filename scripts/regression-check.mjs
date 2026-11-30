@@ -1,9 +1,10 @@
 // Integration checks for the performance/audio release, using real Web Audio and storage.
 import { chromium } from 'playwright';
+import { checkTransposeBar } from './check-transpose-bar.mjs';
 import { resolve } from 'node:path';
 import { mkdirSync,writeFileSync } from 'node:fs';
 const browser=await chromium.launch({channel:'chrome',args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',`--use-file-for-fake-audio-capture=${resolve('artifacts/fake-voice.wav')}`,'--autoplay-policy=no-user-gesture-required']});
-const context=await browser.newContext({viewport:{width:360,height:740},deviceScaleFactor:2,permissions:['microphone']});
+const context=await browser.newContext({viewport:{width:360,height:740},deviceScaleFactor:2,hasTouch:true,permissions:['microphone']});
 await context.addInitScript(()=>{
   if(!localStorage.getItem('ht.settings.v1'))localStorage.setItem('ht.settings.v1',JSON.stringify({_v:2,onboarded:true,micOk:true,vocalVolume:.9,musicVolume:.7,takeVolume:1,aec:true}));
   window.__gains=[];window.__sources=[];
@@ -62,6 +63,8 @@ try {
   await page.reload();await page.getByRole('button',{name:'Play',exact:true}).waitFor();
   const persisted=await page.evaluate(async()=>{const {db}=await import('/core/db.mjs');const p=await db.getProject(location.hash.split('/').pop());return ['melodyVolume','musicVolume','takeVolume'].map(k=>p.mix[k]);});
   check('mix survives closing and reopening the song',JSON.stringify(persisted)==='[0.15,0.2,1.5]');
+  await change('Position in the song', 5);
+  check('transpose taps keep the controls and playhead in place', true, await checkTransposeBar(page));
   await page.getByRole('button',{name:'Sing along and record',exact:true}).click();
   await page.getByRole('button',{name:'Stop and save the take',exact:true}).waitFor();await page.waitForTimeout(2400);
   await page.getByRole('button',{name:'Back',exact:true}).click();

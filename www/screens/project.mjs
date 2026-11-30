@@ -173,7 +173,8 @@ export async function render(id) {
     cancelShifts();
     tr = t; p.transpose = t;
     dropOldShifts(); autosave(p);
-    refreshRoll(); renderDock();
+    refreshRoll();
+    updateTransposeControls();
     announce(t ? `Transposed ${t > 0 ? 'up' : 'down'} ${Math.abs(t)} semitone${Math.abs(t) === 1 ? '' : 's'}` : 'Original key', { force: true });
     clearTimeout(prepTimer);
     prepTimer = setTimeout(prepare, 450);
@@ -378,6 +379,22 @@ export async function render(id) {
   }
 
   // ---------- dock ----------
+  const transposeDown = h('button', { class: 'chip', 'aria-label': 'Transpose down a semitone', onclick: () => setTranspose(tr - 1) }, '−');
+  const transposeUp = h('button', { class: 'chip', 'aria-label': 'Transpose up a semitone', onclick: () => setTranspose(tr + 1) }, '+');
+  const transposeAmount = h('span', { class: 'transpose-amount' });
+  const transposeReset = h('button', { class: 'chip', onclick: () => setTranspose(0), html: icon('transpose') },
+    h('span', {}, 'Transpose ', transposeAmount));
+  const transposeGroup = h('span', { class: 'trans', role: 'group', 'aria-label': 'Transpose' }, transposeDown, transposeReset, transposeUp);
+  function updateTransposeControls() {
+    const value = fmtSemis(tr);
+    transposeAmount.textContent = value;
+    transposeReset.setAttribute('aria-label', `Transpose ${value} semitones. Tap to go back to the original key.`);
+    transposeReset.classList.toggle('on', tr !== 0);
+    transposeDown.disabled = tr <= -MAX_TR;
+    transposeUp.disabled = tr >= MAX_TR;
+  }
+  updateTransposeControls();
+
   let posSlider = null, timeEl = null, lastUi = 0, scrubbing = false;
   function updatePosUi(at = pos) {
     if (!timeEl || scrubbing) return;
@@ -468,10 +485,7 @@ export async function render(id) {
         h('button', { class: 'chip', onclick: volumeSheet, html: icon('speaker') + 'Volume' }),
         practiceButton(),
         h('button', { class: 'chip on', onclick: harmonySheet, html: icon('layers') + `Harmony: ${harmonyLabel(H)}${O === 'up' ? ' · octave up' : O === 'down' ? ' · octave down' : ''} ▾` }),
-        h('span', { class: 'trans', role: 'group', 'aria-label': 'Transpose' },
-          h('button', { class: 'chip', 'aria-label': 'Transpose down a semitone', disabled: tr <= -MAX_TR, onclick: () => setTranspose(tr - 1) }, '−'),
-          h('button', { class: `chip ${tr ? 'on' : ''}`, 'aria-label': `Transpose ${fmtSemis(tr)} semitones. Tap to go back to the original key.`, onclick: () => setTranspose(0), html: icon('transpose') + `Transpose ${fmtSemis(tr)}` }),
-          h('button', { class: 'chip', 'aria-label': 'Transpose up a semitone', disabled: tr >= MAX_TR, onclick: () => setTranspose(tr + 1) }, '+')),
+        transposeGroup,
         p.takes.length ? h('button', { class: 'chip', onclick: takesSheet, html: icon('stack') + `Takes (${p.takes.length})` }) : null,
         jump));
   }
