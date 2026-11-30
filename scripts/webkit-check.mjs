@@ -32,6 +32,20 @@ try {
   await page.waitForFunction(()=>window.__htSV?.live.filter(f=>f.midi!=null).length>20,{},{timeout:30000});
   const mic=await page.evaluate(()=>({frames:window.__htSV.live.length,last:window.__htSV.live.at(-1).midi,constraints:window.__micConstraints}));
   check('WebKit AudioWorklet and live pitch worker track a singing tone',Math.abs(mic.last-57)<.1,mic);
+  const echo = await page.evaluate(async () => {
+    const {settings} = await import('/core/settings.mjs');
+    const engine = await import('/audio/engine.mjs');
+    const capture = async mode => {
+      settings.set('audioMode', mode);
+      await engine.startMic();
+      return window.__micConstraints.audio.echoCancellation;
+    };
+    const speaker = await capture('speaker');
+    const headphones = await capture('headphones');
+    await capture('auto');
+    return {speaker, headphones};
+  });
+  check('speaker capture requests echo cancellation and headphones bypass it',echo.speaker===true&&echo.headphones===false,echo);
   await page.getByRole('button',{name:'Record my voice',exact:true}).click();
   await page.getByRole('button',{name:'Record',exact:true}).click();
   await page.waitForTimeout(2400);
