@@ -1,1 +1,1 @@
-This update improves saved-song playback and makes the timeline cursor move more smoothly. It also fixes problems saving short recordings and keeps your chosen track volumes when exporting audio.
+Speaker echo cancellation is now on by default. When you sing along through the phone speaker, it helps the live pitch line follow your voice. You can change this in Settings under Microphone.
