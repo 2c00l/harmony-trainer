@@ -1,3 +1,5 @@
+import { openStorePage } from '../core/rate.mjs';
+import { isNative } from '../core/native.mjs';
 import { h, topbar, toggle, slider, seg, confirmSheet, toast, ic, sheet } from '../ui/ui.mjs';
 import { icon } from '../ui/icons.mjs';
 import { back } from '../app.mjs';
@@ -59,7 +61,8 @@ export async function render() {
           h('div', { style: { display: 'flex', gap: '10px', marginTop: '12px', flexWrap: 'wrap' } },
             h('button', { class: 'btn sm ghost', onclick: () => openUrl('https://studymusictheory.com/pitchsense/privacy') }, 'Privacy policy'),
             h('button', { class: 'btn sm danger', onclick: deleteAll, html: icon('trash') + 'Delete all my data' })))),
-      h('p', { class: 'small faint section', style: { textAlign: 'center' } }, 'PitchSense: Sing in Tune 1.0.8 · Made by Study Music Theory'),
+      isNative() ? h('div', { class: 'section', style: { textAlign: 'center' } }, h('button', { class: 'btn sm ghost', onclick: openStorePage }, 'Rate PitchSense')) : null,
+      h('p', { class: 'small faint section', style: { textAlign: 'center' } }, 'PitchSense: Sing in Tune 1.0.9 · Made by Study Music Theory'),
       h('p', { class: 'small faint', style: { textAlign: 'center', margin: '-6px 16px 24px' } }, 'Vocal separation uses Spleeter by Deezer (MIT licence, © 2019 Deezer). Runs on ONNX Runtime (MIT licence, © Microsoft).'),
     );
   }

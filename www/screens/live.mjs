@@ -6,6 +6,7 @@ import { SingView } from '../ui/singview.mjs';
 import { go } from '../app.mjs';
 import * as E from '../audio/engine.mjs';
 import { settings } from '../core/settings.mjs';
+import { goodMoment } from '../core/rate.mjs';
 import { db } from '../core/db.mjs';
 import { keyName, SHARP_NAMES } from '../dsp/theory.mjs';
 import { micGate } from './mic-gate.mjs';
@@ -65,17 +66,26 @@ export async function render() {
   const onSongs = async () => { projects = await db.listProjects().catch(() => projects); if (alive) drawBox(); };
   window.addEventListener(SONGS_CHANGED, onSongs);
 
+  // Two minutes or more on Live is a good session. It counts when the singer has finished:
+  // on the way to Songs or Settings (where the prompt may show), or when the app is hidden
+  // (counted only). Never on the way into a recording, and never while singing.
+  let liveFrom = 0;
+  function endLive(count) {
+    if (count && liveFrom && Date.now() - liveFrom >= 120000) goodMoment();
+    liveFrom = 0;
+  }
+
   return {
     el,
     async mounted() {
       const ok = await micGate(sv.el);
       if (!ok || !alive) { if (!alive) E.stopMic(); return; }
-      try { await E.startMic(); } catch { toast('Microphone unavailable'); }
+      try { await E.startMic(); liveFrom = Date.now(); } catch { toast('Microphone unavailable'); }
       if (!alive) E.stopMic(); // left Live while the mic was starting
     },
-    destroy() { alive = false; window.removeEventListener(SONGS_CHANGED, onSongs); unSet(); sv.destroy(); E.stopMic(); },
-    onHide() { E.stopMic(); },
-    onShow() { if (alive) E.startMic().catch(() => {}); },
+    destroy() { alive = false; endLive(/^#\/(songs|settings)$/.test(location.hash)); window.removeEventListener(SONGS_CHANGED, onSongs); unSet(); sv.destroy(); E.stopMic(); },
+    onHide() { endLive(true); E.stopMic(); },
+    onShow() { if (alive) E.startMic().then(() => { liveFrom = Date.now(); }).catch(() => {}); },
   };
 }
 

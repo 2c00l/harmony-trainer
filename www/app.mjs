@@ -5,6 +5,7 @@ import { route } from './audio/route.mjs';
 import * as E from './audio/engine.mjs';
 import { native } from './core/native.mjs';
 import { installShortcuts } from './ui/shortcuts.mjs';
+import { initRating } from './core/rate.mjs';
 
 const app = document.getElementById('app');
 const ROOT = '/';
@@ -96,6 +97,7 @@ E.engineEvents.addEventListener('interrupted', () => current?.onInterrupt?.());
 window.addEventListener('ht-interruption', () => current?.onInterrupt?.());
 
 applyTheme();
+initRating();
 installShortcuts({ getView: () => current, root: ROOT, currentPath, back });
 route.init();
 if (!settings.meta('onboarded') && !location.hash.startsWith('#/welcome')) go('/welcome', { replace: true });

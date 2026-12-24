@@ -3,6 +3,7 @@
 // Transpose shifts the real audio (vocal and music) without changing the speed.
 // "Sing and record" plays the song and records you over it as a take you can play back.
 // /project/new records a melody first, then becomes the player.
+import { goodMoment } from '../core/rate.mjs';
 import { h, iconBtn, sheet, toast, seg, toggle, slider, fmtTime, haptic, infoBtn, announce, confirmSheet } from '../ui/ui.mjs';
 const ic = (name) => h('span', { style: { width: '24px', height: '24px', display: 'inline-flex', flex: 'none', color: 'var(--accent)' }, html: icon(name) });
 import { icon } from '../ui/icons.mjs';
@@ -298,6 +299,7 @@ export async function render(id) {
     if (!alive) return;
     refreshRoll(); renderDock();
     toast(`${t.name} saved. Press play to hear yourself with the song.`, { ms: 3600 });
+    goodMoment();
   }
   function takesSheet() {
     let box;
@@ -610,6 +612,7 @@ export async function render(id) {
     refreshRoll(); renderDock();
     announce('Saved. Tap play to hear it back.', { force: true });
     toast('Saved. Tap ▶ to hear it back. The green bars are a harmony you can sing with it.', { ms: 4500 });
+    goodMoment();
   }
 
   // ---------- drag the notes to move through the song; tap to play or stop ----------

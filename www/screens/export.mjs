@@ -4,6 +4,7 @@ import { h, sheet, toast } from '../ui/ui.mjs';
 import { icon } from '../ui/icons.mjs';
 const ic = (name) => h('span', { style: { width: '24px', height: '24px', display: 'inline-flex', flex: 'none', color: 'var(--accent)' }, html: icon(name) });
 import { native, isNative } from '../core/native.mjs';
+import { goodMoment } from '../core/rate.mjs';
 import * as E from '../audio/engine.mjs';
 import { encodePcm } from '../audio/encode.mjs';
 
@@ -151,6 +152,7 @@ export async function saveFile(blob, filename) {
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
       const w = await native('Filesystem').writeFile({ path: filename, data: b64, directory: 'CACHE' });
       await native('Share').share({ title: filename, files: [w.uri], dialogTitle: 'Save or share' });
+      goodMoment();
     } catch (e) { if (!String(e?.message || e).toLowerCase().includes('cancel')) { console.warn(e); toast('Couldn’t share the file.'); } }
     return;
   }
